@@ -121,6 +121,20 @@ class GitContext:
                 )
                 if res_staged.returncode == 0:
                     changed.update(path for path in res_staged.stdout.split("\0") if path)
+
+                # git diff never lists untracked files, so a newly added
+                # prompt file would otherwise look unchanged. --exclude-standard
+                # keeps .gitignore'd files out.
+                res_untracked = subprocess.run(
+                    ["git", "ls-files", "--others", "--exclude-standard", "-z"],
+                    cwd=self.root,
+                    capture_output=True,
+                    encoding="utf-8",
+                )
+                if res_untracked.returncode == 0:
+                    changed.update(
+                        path for path in res_untracked.stdout.split("\0") if path
+                    )
         except (subprocess.CalledProcessError, FileNotFoundError):
             pass
 

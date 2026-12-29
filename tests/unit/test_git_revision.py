@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from unittest.mock import patch
 
 from promptdrift.git import GitContext
@@ -57,3 +58,48 @@ class TestGitRevision:
         # Changed file doesn't match
         mock_changed.return_value = ["other.txt"]
         assert not ctx.has_uncommitted_prompt_changes([p1])
+
+
+def _init_repo(path):
+    subprocess.run(
+        ["git", "init", "-b", "main", str(path)], check=True, capture_output=True
+    )
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(path),
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "init",
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+
+class TestUntrackedChangedFiles:
+    def test_untracked_prompt_file_is_reported(self, tmp_path):
+        _init_repo(tmp_path)
+        prompt = tmp_path / "prompts" / "new.txt"
+        prompt.parent.mkdir()
+        prompt.write_text("hello", encoding="utf-8")
+
+        ctx = GitContext(root=tmp_path)
+        assert ctx.get_changed_files() == ["prompts/new.txt"]
+        assert ctx.has_uncommitted_prompt_changes([prompt])
+
+    def test_ignored_file_is_not_reported(self, tmp_path):
+        _init_repo(tmp_path)
+        (tmp_path / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
+        (tmp_path / "ignored.txt").write_text("secret", encoding="utf-8")
+
+        ctx = GitContext(root=tmp_path)
+        changed = ctx.get_changed_files()
+        assert "ignored.txt" not in changed
+        assert ".gitignore" in changed
